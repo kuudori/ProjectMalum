@@ -53,6 +53,22 @@ inline constexpr IOOptionBits kIOMapWriteCombineCache = 0x00000400u;
 
 inline constexpr size_t kHostPageSize = 16384u; /* Apple ARM64 16 KiB pages */
 
+struct SysctlOid { /* sys/sysctl.h, struct sysctl_oid */
+    void *parent, *link;
+    int32_t number, kind;
+    void *arg1;
+    int32_t arg2;
+    const char *name;
+    void *handler;
+};
+struct SysctlReq { /* struct sysctl_req */
+    void *process;
+    int32_t lock;
+    uint64_t old_user, old_bytes, old_done;
+    void *old_function;
+    uint64_t new_user; /* 0: a read */
+};
+
 /* Opaque Darwin / IOKit / BSD Networking types */
 struct IOLock;
 struct IOSimpleLock;
@@ -336,6 +352,7 @@ void kpi_IONVRAMController_ctor(malum::IOService *self, const malum::OSMetaClass
 void kpi_IONVRAMController_registerService(malum::IOService *self, malum::IOOptionBits options);
 bool kpi_IOService_terminate(malum::IOService *self, malum::IOOptionBits options);
 void kpi_clock_initialize_calendar(void);
+void kpi_clock_get_calendar_microtime(unsigned long *secs, uint32_t *microsecs);
 malum::IORegistryEntry *kpi_IORegistryEntry_alloc(const malum::OSMetaClass *mc);
 bool kpi_IORegistryEntry_init(void *self, malum::OSDictionary *props);
 void kpi_IORegistryEntry_setName(void *self, const char *name, const malum::IORegistryPlane *plane);
@@ -568,6 +585,11 @@ malum::IOWorkLoop *kpi_IOWorkLoop_workLoop(void);
 
 /* Serial (IORS232SerialStreamSync) & sysctl/proc helpers */
 int kpi_sysctl_handle_int(void *oidp, void *arg1, int arg2, void *req);
+int kpi_sysctl_handle_quad(void *oidp, void *arg1, int arg2, malum::SysctlReq *req);
+void kpi_sysctl_register_oid(malum::SysctlOid *oid);
+/* Static in the start() of Apple's clocks. ApplePL031RTC registers the first two, AppleVirtualPlatformRTC the third. */
+extern malum::SysctlOid kpi_pl031_monotonicclock, kpi_pl031_monotonicclock_usecs,
+    kpi_avp_monotoniclock_offset_usecs;
 void kpi_proc_selfname(char *buf, int size);
 bool kpi_PE_get_default(const char *property_name, void *property_ptr, unsigned int max_property);
 void kpi_IORS232SerialStreamSync_ctor(void *self, const malum::OSMetaClass *meta);
@@ -1029,12 +1051,15 @@ class MmioRegion {
 };
 
 /* Clone a kernel C++ vtable into IOMallocData() storage and return its vptr (&table[2]). */
-inline uint64_t *clone_vtable(const uint64_t *src_ztv, uint32_t num_slots) noexcept {
+inline uint64_t *clone_vtable(const uint64_t *src_ztv, uint32_t num_slots,
+                              uint32_t added_slots = 0u) noexcept {
     const size_t words = static_cast<size_t>(num_slots) + 2u;
-    auto *copy = static_cast<uint64_t *>(kpi_IOMallocData(words * sizeof(uint64_t)));
+    auto *copy = static_cast<uint64_t *>(kpi_IOMallocData((words + added_slots) * sizeof(uint64_t)));
     if (!copy) return nullptr;
     for (size_t i = 0; i < words; ++i)
         copy[i] = src_ztv[i];
+    for (size_t i = 0; i < added_slots; ++i)
+        copy[words + i] = 0u;
     return copy + 2;
 }
 

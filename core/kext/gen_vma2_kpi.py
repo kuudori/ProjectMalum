@@ -102,6 +102,13 @@ REQUIRED_KPIS: list[tuple[str, str]] = [
     ("kpi_IORTC_ctor", "__ZN5IORTCC2EPK11OSMetaClass"),
     ("kpi_gMetaClass_IORTC", "__ZN5IORTC10gMetaClassE"),
     ("kpi_vtable_IORTC", "__ZTV5IORTC"),
+    ("kpi_pl031_monotonicclock", "__ZZN13ApplePL031RTC5startEP9IOServiceE27sysctl__kern_monotonicclock"),
+    ("kpi_pl031_monotonicclock_usecs", "__ZZN13ApplePL031RTC5startEP9IOServiceE33sysctl__kern_monotonicclock_usecs"),
+    ("kpi_avp_monotoniclock_offset_usecs",
+     "__ZZN23AppleVirtualPlatformRTC5startEP9IOServiceE39sysctl__kern_monotoniclock_offset_usecs"),
+    ("kpi_sysctl_register_oid", "_sysctl_register_oid"),
+    ("kpi_sysctl_handle_quad", "_sysctl_handle_quad"),
+    ("kpi_clock_get_calendar_microtime", "_clock_get_calendar_microtime"),
     # IONVRAMController (nvram_controller.cpp)
     ("kpi_IONVRAMController_ctor", "__ZN17IONVRAMControllerC2EPK11OSMetaClass"),
     ("kpi_IONVRAMController_registerService", "__ZN17IONVRAMController15registerServiceEj"),
@@ -997,7 +1004,7 @@ def main() -> None:
             ("kNvramFormatOffset", 152), ("kNvramDirtyOffset", 20),
             ("kSlotRtcGetGMTTimeOfDay", 272), ("kSlotRtcSetGMTTimeOfDay", 273),
             ("kSlotRtcGetUTCTimeOfDay", 274), ("kSlotRtcSetUTCTimeOfDay", 275),
-            ("kSlotRtcSetAlarmEnable", 276),
+            ("kSlotRtcSetAlarmEnable", 276), ("kSlotRtcGetMonotonicTimeUsec", 288),
             ("kSlotSerAttach", 212), ("kSlotSerAcquirePort", 272), ("kSlotSerReleasePort", 273),
             ("kSlotSerSetState", 274), ("kSlotSerGetState", 275), ("kSlotSerWatchState", 276),
             ("kSlotSerNextEvent", 277), ("kSlotSerExecuteEvent", 278), ("kSlotSerRequestEvent", 279),
@@ -1132,6 +1139,7 @@ def main() -> None:
             raise RuntimeError(f"IOHIDEventService vtable slot {idx} is not {name}")
     vt_rtc = vtable_slots(raw, syms["__ZTV5IORTC"])
     vt_vrtc = vtable_slots(raw, syms["__ZTV23AppleVirtualPlatformRTC"])
+    vt_plrtc = vtable_slots(raw, syms["__ZTV13ApplePL031RTC"])
     nv_format, nv_dirty = find_nvram_dirty_flag(raw, syms)
     vt_nvc = vtable_slots(raw, syms["__ZTV17IONVRAMController"])
     vt_vnvc = vtable_slots(raw, syms["__ZTV16AppleVirtIONVRAM"])  # read and write are pure virtual in the base
@@ -1280,6 +1288,8 @@ def main() -> None:
         ("kSlotRtcGetUTCTimeOfDay", find_slot(vt_rtc, addr2sym, "15getUTCTimeOfDayEPmPj")),
         ("kSlotRtcSetUTCTimeOfDay", find_slot(vt_rtc, addr2sym, "15setUTCTimeOfDayEmj")),
         ("kSlotRtcSetAlarmEnable", find_slot(vt_vrtc, addr2sym, "14setAlarmEnableEj")),
+        # Not in IORTC: the PL031's sysctl handlers call it.
+        ("kSlotRtcGetMonotonicTimeUsec", find_slot(vt_plrtc, addr2sym, "13ApplePL031RTC20getMonotonicTimeUsecEv")),
         # IORS232SerialStreamSync (PL011 UART0 & Bluetooth CYW43455 H4)
         ("kSlotSerAttach", find_slot_exact(vt_ser, addr2sym, "__ZN18IOSerialStreamSync6attachEP9IOService")),
         ("kSlotSerAcquirePort", find_slot_exact(vt_ser, addr2sym, "__ZN18IOSerialStreamSync11acquirePortEb")),

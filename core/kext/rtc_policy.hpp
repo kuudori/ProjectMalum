@@ -148,4 +148,24 @@ struct JumpGuard {
     }
 };
 
+/* macOS's monotonic counter, `kern.monotonicclock_usecs`: the time since `began`, the UTC time at which it was 0. The clock
+ * chip keeps `began` next to the date. A correction moves both, so the counter goes on over it and over a restart. */
+struct Counter {
+    int64_t ahead_us{0}; /* of the uptime */
+
+    /* `now_us`: when the chip's second began. `began`: not after `chip`, or 0: the chip had none. The counter is then below any that macOS
+     * remembers. */
+    constexpr void start(uint32_t chip, uint32_t began, uint64_t now_us) noexcept {
+        const uint64_t at = began ? (chip - began) * 1000000ULL : 0u;
+        ahead_us = static_cast<int64_t>(at) - static_cast<int64_t>(now_us);
+    }
+    constexpr uint64_t at(uint64_t now_us) const noexcept {
+        return static_cast<uint64_t>(ahead_us + static_cast<int64_t>(now_us));
+    }
+    /* Until a chip that is set then, and begins its next second `lead_us` later, does so on a whole second here */
+    constexpr uint32_t wait_us(uint64_t now_us, uint32_t lead_us) const noexcept {
+        return 999999u - static_cast<uint32_t>((at(now_us) + lead_us + 999999u) % 1000000u);
+    }
+};
+
 } // namespace malum::rtc
